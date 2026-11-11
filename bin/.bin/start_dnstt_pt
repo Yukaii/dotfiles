@@ -33,6 +33,9 @@ PROXY_MODE=false
 CLIENT_PID=""
 PROXY_PID=""
 PT_SOCKS_ADDR=""
+PT_ARGS_USER=""
+PT_ARGS_PASS=""
+CLIENT_LOG="${TMPDIR:-/tmp}/start_dnstt_pt.log"
 
 # Function to print colored output
 print_color() {
@@ -72,8 +75,10 @@ USAGE:
     start_dnstt_pt [OPTIONS]
 
 OPTIONS:
-    --test      Install PT tools and run connection tests
-    --proxy     Create TCP proxy from $LOCAL_ADDR to SOCKS
+    --test      Start the proxy and check the tunnel answers (reads the
+                upstream's greeting, e.g. "SSH-2.0-..." when it forwards to sshd)
+    --proxy     Create TCP proxy from $LOCAL_ADDR to SOCKS, carrying the
+                tunnel settings as PT arguments
     --help      Show this help message
 
 ENVIRONMENT VARIABLES:
@@ -84,7 +89,7 @@ EXAMPLES:
     # Basic usage - shows available connection methods
     start_dnstt_pt
 
-    # Test mode - installs tools and runs tests
+    # Test mode - starts the proxy and checks the tunnel end to end
     start_dnstt_pt --test
 
     # Proxy mode - creates TCP proxy for compatibility
@@ -92,8 +97,11 @@ EXAMPLES:
 
 DEPENDENCIES:
     - dnstt-client binary (searches in ./dnstt-client, ~/Programs/dnstt/dnstt-client/dnstt-client, or PATH)
-    - Optional: torsocks, proxychains-ng (auto-installed in test mode)
-    - Optional: socat (for proxy mode, usually pre-installed)
+    - socat >= 1.8 (for proxy mode: SOCKS5 socksuser/sockspass options)
+
+The tunnel carries a raw TCP stream to the server's upstream address (e.g.
+sshd), so 127.0.0.1:8000 behaves like the classic client's local port:
+    ssh -p 8000 -o HostKeyAlias=<server> <user>@127.0.0.1
 
 EOF
 }
@@ -155,21 +163,6 @@ find_dnstt_client() {
     echo "$dnstt_client"
 }
 
-# Function to install PT tools
-install_pt_tools() {
-    if [[ "$TEST_MODE" == "true" ]]; then
-        if ! command -v torsocks >/dev/null 2>&1; then
-            print_info "📦 Installing torsocks for PT testing..."
-            brew install torsocks
-        fi
-
-        if ! command -v proxychains-ng >/dev/null 2>&1; then
-            print_info "📦 Installing proxychains-ng for PT testing..."
-            brew install proxychains-ng
-        fi
-    fi
-}
-
 # Function to start PT client
 start_pt_client() {
     local dnstt_client
@@ -186,7 +179,7 @@ start_pt_client() {
     local pt_output_file
     pt_output_file=$(mktemp)
 
-    "$dnstt_client" -utls "$UTLS" > "$pt_output_file" 2>/dev/null &
+    "$dnstt_client" -utls "$UTLS" > "$pt_output_file" 2>"$CLIENT_LOG" &
     CLIENT_PID=$!
 
     # Give client time to start
@@ -198,7 +191,7 @@ start_pt_client() {
     rm -f "$pt_output_file"
 
     if [[ -z "$socks_addr" ]]; then
-        print_error "Failed to get SOCKS address from dnstt-client"
+        print_error "Failed to get SOCKS address from dnstt-client (log: $CLIENT_LOG)"
         if [[ -n "$CLIENT_PID" ]]; then
             kill "$CLIENT_PID" 2>/dev/null || true
         fi
@@ -225,55 +218,35 @@ create_tcp_proxy() {
     socks_host=$(echo "$socks_addr" | cut -d: -f1)
     socks_port=$(echo "$socks_addr" | cut -d: -f2)
 
-    # Create TCP proxy using socat
+    # The PT reads its settings (doh/pubkey/domain) from the SOCKS5 username
+    # and password, concatenated (PT spec 1.0, section 3.5). Both fields must be
+    # non-empty, so the settings are split at a ';' boundary. The server always
+    # connects to its configured upstream, so the target address is ignored, but
+    # the port must be non-zero or the SOCKS handshake silently fails.
     socat "TCP-LISTEN:$local_port,bind=$local_host,reuseaddr,fork" \
-          "SOCKS5:$socks_host:0.0.0.0:80,socksport=$socks_port" &
+          "SOCKS5-CONNECT:$socks_host:0.0.0.0:22,socksport=$socks_port,socksuser=$PT_ARGS_USER,sockspass=$PT_ARGS_PASS" &
     PROXY_PID=$!
 
     print_success "✅ TCP proxy running on $LOCAL_ADDR (PID: $PROXY_PID)"
 }
 
 # Function to run connection tests
+# Reads the upstream's greeting through the proxy. With sshd upstream this is
+# an "SSH-2.0-..." line; the first DNS round trips can take several seconds.
 run_tests() {
-    local socks_addr=$1
+    local host port banner=""
+    host=$(echo "$LOCAL_ADDR" | cut -d: -f1)
+    port=$(echo "$LOCAL_ADDR" | cut -d: -f2)
 
-    print_info "\n🧪 Running connection tests..."
+    print_info "\n🧪 Testing tunnel via $LOCAL_ADDR (up to 60s)..."
+    sleep 1
+    banner=$(perl -e 'alarm 60; exec @ARGV' bash -c "exec 3<>/dev/tcp/$host/$port && head -n1 <&3" 2>/dev/null | tr -d '\r') || true
 
-    if command -v torsocks >/dev/null 2>&1; then
-        print_info "\nTesting with torsocks:"
-        local cmd="torsocks -P $socks_addr curl -s http://httpbin.org/ip --max-time 10"
-        print_info "Command: $cmd"
-
-        if eval "$cmd" 2>/dev/null; then
-            print_success "✅ torsocks test successful!"
-        else
-            print_warning "❌ torsocks test failed"
-        fi
-    fi
-
-    if command -v proxychains-ng >/dev/null 2>&1; then
-        print_info "\nTesting with proxychains-ng:"
-
-        # Create temporary proxychains config
-        local pc_config
-        pc_config=$(mktemp)
-        cat > "$pc_config" << EOF
-strict_chain
-proxy_dns
-[ProxyList]
-socks5 $(echo "$socks_addr" | tr ':' ' ')
-EOF
-
-        local cmd="proxychains4 -f $pc_config curl -s http://httpbin.org/ip --max-time 10"
-        print_info "Command: $cmd"
-
-        if eval "$cmd" 2>/dev/null; then
-            print_success "✅ proxychains-ng test successful!"
-        else
-            print_warning "❌ proxychains-ng test failed"
-        fi
-
-        rm -f "$pc_config"
+    if [[ -n "$banner" ]]; then
+        print_success "✅ Tunnel works. Upstream says: $banner"
+    else
+        print_warning "❌ No response through the tunnel. Client log: $CLIENT_LOG"
+        return 1
     fi
 }
 
@@ -286,28 +259,12 @@ show_usage_instructions() {
     print_info "🔧 Configuration: domain=$DNS_TUNNEL, doh=$DOH_URL"
 
     if [[ "$PROXY_MODE" == "true" ]]; then
-        print_success "\n🌐 Test your connection:"
-        print_info "   curl http://httpbin.org/ip"
-        print_info "   (should use the tunnel automatically)"
+        print_success "\n🌐 $LOCAL_ADDR now forwards through the tunnel to the server's upstream."
+        print_info "   e.g. ssh -p ${LOCAL_ADDR##*:} -o HostKeyAlias=<server> <user>@${LOCAL_ADDR%:*}"
     else
-        print_info "\nTo use the tunnel, you need PT-compatible tools:"
-        print_info "\n📋 Available tools:"
-
-        if command -v torsocks >/dev/null 2>&1; then
-            print_success "✅ torsocks: torsocks curl http://httpbin.org/ip"
-        else
-            print_warning "❌ torsocks: brew install torsocks"
-        fi
-
-        if command -v proxychains-ng >/dev/null 2>&1; then
-            print_success "✅ proxychains-ng: proxychains4 curl http://httpbin.org/ip"
-        else
-            print_warning "❌ proxychains-ng: brew install proxychains-ng"
-        fi
-
-        print_info "\n🔧 Manual configuration:"
-        print_info "   - Configure app to use SOCKS5 proxy: $socks_addr"
-        print_info "   - Pass PT args: domain=$DNS_TUNNEL&pubkey=[truncated]&doh=$DOH_URL"
+        print_info "\nConnect through the SOCKS5 proxy with these PT arguments as"
+        print_info "username+password (concatenated, split anywhere non-empty):"
+        print_info "   doh=$DOH_URL;pubkey=<key>;domain=$DNS_TUNNEL"
         print_info "\n🚀 Quick setup: start_dnstt_pt --proxy (creates TCP proxy on $LOCAL_ADDR)"
     fi
 }
@@ -350,16 +307,20 @@ main() {
 
     # Read pubkey from file
     local pubkey
-    pubkey=$(cat "$DNSTT_PUB_KEY_PATH" | tr -d '\n\r\t ')
+    pubkey=$(tr -d '\n\r\t ' < "$DNSTT_PUB_KEY_PATH")
+    PT_ARGS_USER="doh=${DOH_URL};pubkey=${pubkey};"
+    PT_ARGS_PASS="domain=${DNS_TUNNEL}"
+
+    # The test goes through the local proxy.
+    if [[ "$TEST_MODE" == "true" ]]; then
+        PROXY_MODE=true
+    fi
 
     # Show startup info
     print_info "Starting dnstt-client with PT interface..."
     print_info "Domain: $DNS_TUNNEL"
     print_info "Local address: $LOCAL_ADDR"
     print_info "DoH URL: $DOH_URL"
-
-    # Install PT tools if needed
-    install_pt_tools
 
     # Start PT client
     start_pt_client || exit 1
@@ -377,7 +338,7 @@ main() {
 
     # Run tests if requested
     if [[ "$TEST_MODE" == "true" ]]; then
-        run_tests "$socks_addr"
+        run_tests || exit 1
     fi
 
     # Show process info and wait
