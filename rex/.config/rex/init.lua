@@ -1,0 +1,22 @@
+-- Rex configuration. Reload with `rex config reload`, check with `rex config check`.
+
+rex.bind("cmd+v", "pane.paste")
+rex.bind("shift+cmd+k", "com.superlogical.terminal.clear")
+
+-- Kakoune pickers (kak.lua). Each picker is an action named kak_<picker>:
+-- kak_files, kak_git_files, kak_git_changed, kak_pr_diff_files, kak_buffers,
+-- kak_buffers_delete, kak_mru, kak_grep, kak_grep_buffer, kak_lines,
+-- kak_md_heading, kak_diff_files, kak_symbols, kak_workspace_symbols,
+-- kak_filetypes, kak_files_nav, kak_clients.
+-- They are also reachable from Kakoune with `:pick <picker>` and from the
+-- command palette under "Kakoune:".
+local kak = require("kak")
+kak.ui = "auto" -- "auto" (palette when available), "palette", or "fzf"
+
+-- Bind them from Rex. A key-bound picker acts on the Kakoune client in the
+-- focused pane. Examples:
+-- rex.bind("cmd+p", "kak_git_files")
+-- rex.bind("shift+cmd+f", "kak_grep")
+-- rex.bind("shift+cmd+f", "kak_grep", { all = true })
+-- rex.bind("ctrl+k>b", "kak_buffers")
+-- rex.bind("ctrl+k>s", "kak_symbols")
