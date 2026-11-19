@@ -13,6 +13,12 @@ Uses a native Herdr plugin popup, tsm popup under tmux when available, and tmux-
       done
     }
 
+    if [ "$kak_opt_picker_backend" = rex ]; then
+      printf 'rex-terminal-popup'
+      emit_kak_args "$@"
+      exit 0
+    fi
+
     if [ -n "${kak_client_env_HERDR_ENV:-${HERDR_ENV:-}}" ]; then
       printf 'herdr-terminal-popup'
       emit_kak_args "$@"
@@ -88,6 +94,65 @@ hook global ModuleLoaded ykmx %{
   alias global terminal-horizontal ykmx-terminal-horizontal
   alias global terminal-popup ykmx-terminal-popup
   alias global terminal-sidebar ykmx-terminal-sidebar
+}
+
+hook global ModuleLoaded rex %{
+  set-option global picker_backend rex
+  alias global terminal-vertical rex-terminal-vertical
+  alias global terminal-horizontal rex-terminal-horizontal
+  alias global terminal-popup rex-terminal-popup
+  alias global terminal-sidebar rex-terminal-sidebar
+}
+
+# pick <picker> [<key>=<value>...]: one name for each picker, whatever renders it.
+# With the rex module loaded it runs the Rex action kak_<picker> (palette UI);
+# otherwise it opens the matching kks-* fzf script with terminal-popup.
+declare-option -docstring 'picker backend: kks (fzf popups) or rex' str picker_backend kks
+
+define-command pick -params 1.. -docstring '
+pick <picker> [<key>=<value>...]: open a picker
+Pickers: files git-files git-changed pr-diff-files buffers buffers-delete mru grep
+grep-buffer lines md-heading diff-files symbols workspace-symbols filetypes files-nav clients
+Options: grep all=true, files dir=<path>, files-nav dir=<path>, pr-diff-files branch=<name>
+         multiple=true on files/git-files/git-changed/pr-diff-files ticks several (Rex only)' \
+-shell-script-candidates %{
+  printf '%s\n' files git-files git-changed pr-diff-files buffers buffers-delete mru grep \
+    grep-buffer lines md-heading diff-files symbols workspace-symbols filetypes files-nav clients
+} %{
+  evaluate-commands %sh{
+    quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
+    if [ "$kak_opt_picker_backend" = rex ]; then
+      printf 'rex-pick'
+      for a do printf ' %s' "$(quote "$a")"; done
+      exit 0
+    fi
+
+    name="$1"; shift
+    opt() { for a in "$@"; do case "$a" in "$key="*) printf '%s' "${a#*=}"; return;; esac; done; }
+    key=dir;    dir=$(opt "$@")
+    key=branch; branch=$(opt "$@")
+    key=all;    all=$(opt "$@")
+    case "$name" in
+      files)             set -- kks-files $dir ;;
+      git-files)         set -- kks-git-files ;;
+      git-changed)       set -- kks-git-changed-files ;;
+      pr-diff-files)     set -- kks-pr-diff-files $branch ;;
+      buffers|buffers-delete) set -- kks-buffers ;;
+      mru)               set -- kks-mru ;;
+      grep)              if [ "$all" = true ]; then set -- kks-grep --hidden; else set -- kks-grep; fi ;;
+      grep-buffer)       echo 'prompt grep: %{ grep %val{text} }'; exit 0 ;;
+      lines)             set -- kks-lines ;;
+      md-heading)        set -- kks-md-heading ;;
+      diff-files)        set -- kks-git-diff-files ;;
+      symbols)           set -- kks-cymbal-file ;;
+      workspace-symbols) set -- kks-cymbal-workspace ;;
+      filetypes)         set -- kks-filetypes ;;
+      files-nav)         set -- kks-files-navigation ${dir:+"$dir"} ;;
+      *) echo "fail 'pick: no kks fallback for $name'"; exit 0 ;;
+    esac
+    printf 'kks-connect terminal-popup'
+    for a do printf ' %s' "$(quote "$a")"; done
+  }
 }
 
 hook global ModuleLoaded herdr %{

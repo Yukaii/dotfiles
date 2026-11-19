@@ -13,6 +13,7 @@ source "%val{config}/ghostty.kak"
 source "%val{config}/tmux.kak"
 source "%val{config}/kitty.kak"
 source "%val{config}/ykmx.kak"
+source "%val{config}/rex.kak"
 source "%val{config}/window-helper.kak"
 source "%val{config}/color-highlighter.kak"
 source "%val{config}/highlight.kak"
@@ -67,7 +68,7 @@ set-option global giallo_rate_limit_ms 50
 
 # User mode mappings
 # Core actions (frequently used)
-map global user '<space>' ':kks-connect terminal-popup kks-mru<ret>'    -docstring 'recent files'
+map global user '<space>' ':pick mru<ret>'               -docstring 'recent files'
 map global user n         ':e -scratch<ret>'                            -docstring 'create buffer'
 map global user c         ':db<ret>'                                    -docstring 'delete buffer'
 map global user q         ':q<ret>'                                     -docstring 'quit'
@@ -212,29 +213,29 @@ define-command -override git-diff-files-sidebar -docstring 'persistent git diff 
   }
 }
 
-map global find-actions -docstring 'files (all)'                       'f'  ':kks-connect terminal-popup kks-files<ret>'
-map global find-actions -docstring 'git files'                         'g'  ':kks-connect terminal-popup kks-git-files<ret>'
-map global find-actions -docstring 'git changed files'                 'd'  ':kks-connect terminal-popup kks-git-changed-files<ret>'
-map global find-actions -docstring 'git diff file navigation'          'D'  ':kks-connect terminal-popup kks-git-diff-files<ret>'
+map global find-actions -docstring 'files (all)'                       'f'  ':pick files<ret>'
+map global find-actions -docstring 'git files'                         'g'  ':pick git-files<ret>'
+map global find-actions -docstring 'git changed files'                 'd'  ':pick git-changed<ret>'
+map global find-actions -docstring 'git diff file navigation'          'D'  ':pick diff-files<ret>'
 map global find-actions -docstring 'git diff sidebar'                  '|'  ':git-diff-files-sidebar<ret>'
 map global find-actions -docstring 'file in buffer directory'          'e'  ':basefolder-files<ret>'
-map global find-actions -docstring 'file in project root'              'E'  ':kks-connect terminal-popup kks-files-navigation<ret>'
+map global find-actions -docstring 'file in project root'              'E'  ':pick files-nav<ret>'
 
 # Buffer & Symbol navigation
-map global find-actions -docstring 'buffers'                           'b'  ':kks-connect terminal-popup kks-buffers<ret>'
-map global find-actions -docstring 'file symbols'                      's'  ':kks-connect terminal-popup kks-cymbal-file<ret>'
-map global find-actions -docstring 'workspace symbols'                 'S'  ':kks-connect terminal-popup kks-cymbal-workspace<ret>'
+map global find-actions -docstring 'buffers'                           'b'  ':pick buffers<ret>'
+map global find-actions -docstring 'file symbols'                      's'  ':pick symbols<ret>'
+map global find-actions -docstring 'workspace symbols'                 'S'  ':pick workspace-symbols<ret>'
 
 # Search
-map global find-actions -docstring 'live grep'                         'w'  ':kks-connect terminal-popup kks-grep<ret>'
-map global find-actions -docstring 'live grep (all files)'             'W'  ':kks-connect terminal-popup kks-grep --hidden<ret>'
+map global find-actions -docstring 'live grep'                         'w'  ':pick grep<ret>'
+map global find-actions -docstring 'live grep (all files)'             'W'  ':pick grep all=true<ret>'
 map global find-actions -docstring 'live grep (plugin)'                '/'  ':live-grep<ret>'
 map global find-actions -docstring 'case insensitive /'                'i'  '/(?i)'
 map global find-actions -docstring 'case insensitive ?'                '?'  '?(?i)'
 
 # Misc
 map global find-actions -docstring 'terminal'                          't'  ':kks-connect terminal-vertical fish<ret>'
-map global find-actions -docstring 'file types'                        'y'  ':kks-connect terminal-popup kks-filetypes<ret>'
+map global find-actions -docstring 'file types'                        'y'  ':pick filetypes<ret>'
 map global find-actions -docstring 'edit path prompt'                  'p'  ':basefolder-edit<ret>'
 map global find-actions -docstring 'switch theme'                      'T'  ':colorscheme<space>'
 map global find-actions -docstring 'edir (buffer dir)'                 <minus>  ':edir-buffer-dir<ret>'
@@ -255,7 +256,7 @@ evaluate-commands %sh{
 define-command basefolder-files -docstring 'file inside buffer basefolder' %{
 	evaluate-commands %sh{
     dir=$(dirname "$kak_bufname")
-    echo "kks-connect terminal-popup kks-files-navigation \"$dir\""
+    echo "pick files-nav \"dir=$dir\""
 	}
 }
 
