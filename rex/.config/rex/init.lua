@@ -19,6 +19,11 @@ else
   print("rex.kak is not installed (run :bundle-install in Kakoune): " .. tostring(kak))
 end
 
+-- Git worktrees as Rex sessions, like `tsm worktree` (worktree.lua): pick a
+-- worktree to switch to its session, or a branch / typed name to create one.
+require("worktree")
+rex.bind("ctrl+alt+w", "worktree_pick")
+
 -- Bind them from Rex. A key-bound picker acts on the Kakoune client in the
 -- focused pane. Examples:
 -- rex.bind("cmd+p", "kak_git_files")
