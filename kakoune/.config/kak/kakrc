@@ -13,7 +13,6 @@ source "%val{config}/ghostty.kak"
 source "%val{config}/tmux.kak"
 source "%val{config}/kitty.kak"
 source "%val{config}/ykmx.kak"
-source "%val{config}/rex.kak"
 source "%val{config}/window-helper.kak"
 source "%val{config}/color-highlighter.kak"
 source "%val{config}/highlight.kak"
@@ -518,6 +517,10 @@ hook global ModeChange .*:insert:.* %{
 
 source "%val{config}/bundle/kak-bundle/rc/kak-bundle.kak"
 bundle-noload kak-bundle https://github.com/jdugan6240/kak-bundle
+
+# rex.kak puts itself first in windowing_modules; declare it before herdr-kak,
+# whose hook replaces that list inside Herdr.
+bundle rex-kak 'https://github.com/Yukaii/rex.kak'
 
 bundle herdr-kak 'https://github.com/Yukaii/herdr.kak' %{
   evaluate-commands %sh{

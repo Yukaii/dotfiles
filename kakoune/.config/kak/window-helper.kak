@@ -98,10 +98,7 @@ hook global ModuleLoaded ykmx %{
 
 hook global ModuleLoaded rex %{
   set-option global picker_backend rex
-  alias global terminal-vertical rex-terminal-vertical
-  alias global terminal-horizontal rex-terminal-horizontal
-  alias global terminal-popup rex-terminal-popup
-  alias global terminal-sidebar rex-terminal-sidebar
+  rex-enable-default-aliases
 }
 
 # pick <picker> [<key>=<value>...]: one name for each picker, whatever renders it.
