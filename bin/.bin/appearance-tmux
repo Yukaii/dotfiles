@@ -37,7 +37,6 @@ fi
 tmux set-environment -g APPEARANCE_MODE "$mode" >/dev/null
 
 if [ "$mode" = "light" ]; then
-  SHIP="$HOME/.tmux/ship/light"
   PANE_BORDER="fg=#bdbfc9"
   PANE_ACTIVE="fg=#286983"
   POPUP_BORDER="fg=#a8a3b3"
@@ -47,7 +46,6 @@ if [ "$mode" = "light" ]; then
   DOTBAR_PREFIX="#56949f"
   TMUX_FZF_COLOR="light"
 else
-  SHIP="$HOME/.tmux/ship/dark"
   PANE_BORDER="fg=#2A2A37"
   PANE_ACTIVE="fg=#7FB4CA"
   POPUP_BORDER="fg=#565B66"
@@ -66,22 +64,12 @@ tmux set -g @tmux-dotbar-fg-current "$DOTBAR_CURRENT" >/dev/null
 tmux set -g @tmux-dotbar-fg-session "$DOTBAR_SESSION" >/dev/null
 tmux set -g @tmux-dotbar-fg-prefix "$DOTBAR_PREFIX" >/dev/null
 
-tmux setenv -g TMUX_SHIP_LEFT_CONFIG "$SHIP/starship.toml" >/dev/null
-tmux setenv -g TMUX_SHIP_RIGHT_CONFIG "$SHIP/.right.toml" >/dev/null
-tmux setenv -g TMUX_SHIP_CENTER_CONFIG "$SHIP/.center.toml" >/dev/null
-# tmuxship reads its input paths from the process environment, which was
-# snapshotted when this run-shell spawned — export them explicitly.
-export TMUX_SHIP_LEFT_CONFIG="$SHIP/starship.toml"
-export TMUX_SHIP_RIGHT_CONFIG="$SHIP/.right.toml"
-export TMUX_SHIP_CENTER_CONFIG="$SHIP/.center.toml"
-
 # Server-wide env for tools spawned from tmux (popups, run-shell).
 # FZF_DEFAULT_OPTS carries color only: bare fzf merges it with call-site
 # flags, and shells layer their own full defaults on top.
 tmux setenv -g FZF_DEFAULT_OPTS "--color=$TMUX_FZF_COLOR" >/dev/null
 tmux setenv -g BAT_THEME "$(appearance-bat-theme "$mode")" >/dev/null
 
-if command -v tmuxship >/dev/null 2>&1; then
-  tmuxship apply >/dev/null 2>&1
-fi
+# The tmux-powerline "pill" theme reads APPEARANCE_MODE itself; its segments
+# pick up the new palette on the next status-interval tick.
 tmux refresh-client -S >/dev/null 2>&1
