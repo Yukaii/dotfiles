@@ -13,7 +13,6 @@ case "$(tmux show-environment -g APPEARANCE_MODE 2>/dev/null)" in
 	on_accent="#faf4ed"
 	accent="#286983"  # active window (pine)
 	alert="#b4637a"   # prefix held (love)
-	branch="#907aa9"  # git (iris)
 	;;
 *)
 	ink="#dcd7ba"
@@ -22,7 +21,6 @@ case "$(tmux show-environment -g APPEARANCE_MODE 2>/dev/null)" in
 	on_accent="#1f1f28"
 	accent="#7e9cd8"  # crystal blue
 	alert="#d27e99"   # sakura pink
-	branch="#957fb8"  # oni violet
 	;;
 esac
 
@@ -62,7 +60,6 @@ TMUX_POWERLINE_WINDOW_STATUS_STYLE=("default")
 # name bg fg separator sep_bg sep_fg spacing separator_disable
 TMUX_POWERLINE_LEFT_STATUS_SEGMENTS=(
 	"tmux_session_info $session_bg $session_fg"
-	"vcs_branch default $branch default_separator no_sep_bg_color no_sep_fg_color no_spacing_disable separator_disable"
 )
 TMUX_POWERLINE_SEG_TMUX_SESSION_INFO_FORMAT="#{?client_prefix,$ico_prefix,$ico_session} #S"
 
